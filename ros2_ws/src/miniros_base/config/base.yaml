@@ -1,0 +1,53 @@
+serial_bridge:
+  ros__parameters:
+    port: /dev/esp32       # udev symlink (config/udev/99-miniros-esp32.rules)
+    baud: 460800           # must match SERIAL_BAUD in firmware config.h
+    cmd_rate_hz: 20.0      # CMD frames sent to the ESP32
+    cmd_timeout: 0.5       # s; older /cmd_vel is replaced by zero
+
+    # ---- Odometry geometry ----
+    # Keep equal to WHEEL_RADIUS / WHEEL_BASE / TICKS_PER_REV in firmware config.h
+    # (the ESP32 uses them for wheel speed control, the Pi for odometry).
+    # 2026-11-29 ruler: tyre 85 mm, wheel centres 183 mm (= CAD).
+    # 2026-11-29 floor calibration: radius 0.0424 (1 m run), EFFECTIVE wheel base
+    # 0.196 (2-turn rotation by eye; tyres scrub when turning) -> calibration #2 with
+    # LiDAR-measured rotation: 0.202. Geometric 0.183 is in the URDF.
+    wheel_radius: 0.0424   # m
+    wheel_base: 0.202      # m, effective
+    ticks_per_rev: 2900    # encoder ticks per wheel revolution (X2, measured ~2899)
+    velocity_window: 0.1   # s, window for odometry velocity
+
+    odom_frame: odom
+    base_frame: base_link
+    publish_joint_states: true
+    left_wheel_joint: left_wheel_joint     # must match the URDF joint names
+    right_wheel_joint: right_wheel_joint
+
+    # Diagonal of the 6x6 covariance: [x, y, z, roll, pitch, yaw]
+    # 1e6 = "not measured" (2D robot). Tune together with the EKF later.
+    pose_covariance_diagonal: [0.01, 0.01, 1000000.0, 1000000.0, 1000000.0, 0.05]
+    twist_covariance_diagonal: [0.001, 0.001, 1000000.0, 1000000.0, 1000000.0, 0.01]
+
+    # ---- IMU (MPU6050) -> /imu/data_raw ----
+    # Values are in the SENSOR axes; the URDF imu_link joint must describe how
+    # the board is mounted. No orientation is published (covariance[0] = -1).
+    imu_frame: imu_link
+    imu_bias_seconds: 3.0       # gyro bias averaged at start-up while the wheels stand still
+    # gyro z scale = real rotation / gyro rotation, from floor_calibration step 3
+    # (LiDAR-measured rotation). Estimate by eye 1.029; LiDAR 2026-11-29: 1.010.
+    gyro_z_scale: 1.010
+    angular_velocity_covariance_diagonal: [0.0001, 0.0001, 0.0001]     # (rad/s)^2
+    linear_acceleration_covariance_diagonal: [0.01, 0.01, 0.01]        # (m/s^2)^2
+
+    # ---- LiDAR (LDS02RR) -> /scan ----
+    laser_frame: laser_link
+    lidar_enabled: true         # false = LiDAR motor off (sent to the ESP32 every 1 s)
+    lidar_range_min: 0.15       # m
+    lidar_range_max: 6.0        # m
+    # Check with  bash ~/mini_ros_lab/scripts/direction_check.sh
+    # An object in front must appear at 0 deg, an object on the LEFT at +90 deg.
+    # 2026-11-29 direction_check (offset 180): front -9 deg, left +88 deg
+    #   -> reverse confirmed; offset 185 (hand placement, +-5 deg).
+    # 2026-11-29 floor_calibration step 1 (object vs 25 cm drive): 182.4 (residual 9 mm)
+    lidar_reverse: true         # sensor degrees run clockwise (seen from above)
+    lidar_angle_offset_deg: 182.4

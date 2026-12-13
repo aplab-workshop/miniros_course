@@ -1,0 +1,21 @@
+# APLab competition field, world frame: origin = bottom-left corner of the carpet
+# (as drawn in assets/aplab_spac.pdf), +x right (0..3.2), +y up (0..2.8), z up. Metres.
+# Values measured from the PDF drawing (~226 px/m at 72 dpi, +-2 cm).
+# TODO: replace with DXF values when the CAD file is available.
+# Regenerate the world after editing:
+#   ros2 run miniros_gazebo make_field_world config/field_aplab.yaml worlds/aplab_field.sdf
+field: {size_x: 3.2, size_y: 2.8}
+heights: {border_wall: 0.20, block: 0.20}   # user confirmed 2026-12-12: yellow line = 20 cm wall; 0 = not built
+border:                                      # outer yellow line, rounded corners
+  inset: 0.07                                # carpet edge -> outer side of the yellow line
+  thickness: 0.03
+  corner_radius: 0.25
+  corner_segments: 6                         # each rounded corner approximated by 6 straight boxes
+blocks:                                      # [x_min, x_max, y_min, y_max], yellow outline included
+  top_left:     [0.50, 1.69, 1.73, 2.31]
+  top_right:    [2.11, 2.69, 1.73, 2.31]
+  bottom_right: [2.11, 2.69, 0.52, 1.31]
+  u_left:       [0.50, 0.75, 0.52, 1.31]     # the U-shaped block = 3 boxes
+  u_right:      [1.45, 1.69, 0.52, 1.31]
+  u_bottom:     [0.75, 1.45, 0.52, 0.89]
+spawn: {x: 1.10, y: 1.15, yaw: 1.5708}       # parking bay P, facing out of the U (+y)

@@ -1,0 +1,47 @@
+# COPY of miniros_bringup/config/ekf.yaml (the Course Kit ships without miniros_bringup).
+# test_bridge_config.py::test_ekf_matches_real_robot keeps the two identical.
+# robot_localization EKF: the ONLY publisher of TF odom -> base_link.
+#
+# Inputs (velocities only - no raw acceleration is integrated into position):
+#   /odom_raw      wheel odometry   vx, vy (= 0, the robot cannot slide sideways), vyaw
+#   /imu/data_raw  MPU6050          vyaw  (gyro bias removed by serial_bridge)
+# Output:
+#   /odometry/filtered  + TF odom -> base_link
+#
+# Who wins for yaw rate: the one with the smaller covariance. The gyro
+# (0.0001 in base.yaml) is trusted much more than the wheels (0.01), because
+# wheels slip when turning.
+ekf_filter_node:
+  ros__parameters:
+    frequency: 30.0
+    sensor_timeout: 0.2
+    two_d_mode: true              # planar robot: z, roll, pitch fixed
+    publish_tf: true
+    print_diagnostics: true
+
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_link
+    world_frame: odom             # SLAM Toolbox / AMCL will publish map -> odom later
+
+    # [x, y, z, roll, pitch, yaw, vx, vy, vz, vroll, vpitch, vyaw, ax, ay, az]
+    odom0: /odom_raw
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, true,
+                   false, false, false]
+    odom0_queue_size: 10
+    odom0_differential: false
+    odom0_relative: false
+
+    imu0: /imu/data_raw
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_queue_size: 20
+    imu0_differential: false
+    imu0_relative: false
+    imu0_remove_gravitational_acceleration: false   # accelerations are not used

@@ -1,0 +1,206 @@
+<?xml version="1.0"?>
+<!--
+  Mini ROS Lab robot description
+
+  Dimensions are taken from the CAD model  3d URDF/miniROSv2.2.glb
+  (CAD axes: +Z forward, +Y up, +X left). They are NOT measured on the real robot.
+
+  Frames (REP 103 / REP 105): x forward, y left, z up
+    base_link       midpoint between the two wheel axles (rotation centre)
+    base_footprint  base_link projected onto the floor
+    left/right_wheel_link   continuous joints, angles from /joint_states
+    laser_link      LDS02RR rotation axis, at the height of the laser plane
+    imu_link        MPU6050 (z up verified; x/y direction not verified)
+
+  TF ownership: robot_state_publisher publishes everything below base_link.
+  odom -> base_link comes ONLY from the EKF, so base_link must stay the root.
+
+  Wheel radius / separation here are for the 3D view only. Odometry uses
+  wheel_radius / wheel_base in miniros_base/config/base.yaml.
+
+  Simulation (sim:=true, Gazebo Harmonic): miniros.gazebo.xacro adds the gz plugins and
+  sensors. The sim diff-drive uses the GEOMETRIC 0.183 m wheel separation below; the real
+  robot's odometry uses the calibrated EFFECTIVE 0.202 m from base.yaml (tyres scrub).
+  Masses and the camera pose are UNVERIFIED (not weighed / not measured on the robot).
+-->
+<robot name="miniros" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="sim" default="false"/>
+
+  <!-- ===== Dimensions (m) ===== -->
+  <xacro:property name="wheel_radius" value="0.0425"/>      <!-- CAD tyre 85 mm -->
+  <xacro:property name="wheel_width" value="0.030"/>
+  <xacro:property name="wheel_separation" value="0.183"/>   <!-- CAD, centre to centre -->
+
+  <!-- chassis box (base + top plate), relative to base_link -->
+  <xacro:property name="body_length" value="0.195"/>
+  <xacro:property name="body_width" value="0.200"/>
+  <xacro:property name="body_height" value="0.085"/>
+  <xacro:property name="body_x" value="-0.0525"/>
+  <xacro:property name="body_z" value="0.0185"/>
+
+  <!-- sensors, relative to base_link -->
+  <xacro:property name="laser_x" value="-0.050"/>
+  <xacro:property name="laser_z" value="0.077"/>
+  <xacro:property name="imu_x" value="-0.050"/>
+  <xacro:property name="imu_z" value="-0.0145"/>
+
+  <!-- camera (IMX219), relative to base_link: UNVERIFIED, not measured from the GLB -->
+  <xacro:property name="camera_x" value="0.045"/>
+  <xacro:property name="camera_z" value="0.050"/>
+
+  <!-- masses (kg): UNVERIFIED, only used by the simulation -->
+  <xacro:property name="body_mass" value="1.0"/>
+  <xacro:property name="wheel_mass" value="0.06"/>
+  <xacro:property name="caster_mass" value="0.01"/>
+
+  <!-- ball caster -->
+  <xacro:property name="caster_x" value="-0.135"/>
+  <xacro:property name="caster_radius" value="0.0075"/>
+
+  <!-- ===== Inertia helpers (solid shapes) ===== -->
+  <xacro:macro name="box_inertial" params="m x y z *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0" iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="cylinder_inertial" params="m r h">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0" iyy="${m*(3*r*r+h*h)/12}" iyz="0" izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="sphere_inertial" params="m r">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${2*m*r*r/5}" ixy="0" ixz="0" iyy="${2*m*r*r/5}" iyz="0" izz="${2*m*r*r/5}"/>
+    </inertial>
+  </xacro:macro>
+
+  <material name="body_grey"><color rgba="0.75 0.75 0.78 1.0"/></material>
+  <material name="tyre_black"><color rgba="0.1 0.1 0.1 1.0"/></material>
+  <material name="lidar_dark"><color rgba="0.2 0.2 0.25 1.0"/></material>
+  <material name="imu_blue"><color rgba="0.1 0.3 0.8 1.0"/></material>
+
+  <!-- ===== Base ===== -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="${body_x} 0 ${body_z}" rpy="0 0 0"/>
+      <geometry><box size="${body_length} ${body_width} ${body_height}"/></geometry>
+      <material name="body_grey"/>
+    </visual>
+    <collision>
+      <origin xyz="${body_x} 0 ${body_z}" rpy="0 0 0"/>
+      <geometry><box size="${body_length} ${body_width} ${body_height}"/></geometry>
+    </collision>
+    <xacro:box_inertial m="${body_mass}" x="${body_length}" y="${body_width}" z="${body_height}">
+      <origin xyz="${body_x} 0 ${body_z}" rpy="0 0 0"/>
+    </xacro:box_inertial>
+  </link>
+
+  <link name="base_footprint"/>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="base_footprint"/>
+    <origin xyz="0 0 ${-wheel_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===== Wheels: positive angle = robot moves forward ===== -->
+  <xacro:macro name="wheel" params="side y">
+    <link name="${side}_wheel_link">
+      <visual>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="tyre_black"/>
+      </visual>
+      <!-- sphere, not cylinder: gz puts cylinder-floor contacts at the tyre edges,
+           which shrinks the effective track and makes the sim robot over-rotate -->
+      <collision>
+        <geometry><sphere radius="${wheel_radius}"/></geometry>
+      </collision>
+      <xacro:cylinder_inertial m="${wheel_mass}" r="${wheel_radius}" h="${wheel_width}"/>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${side}_wheel_link"/>
+      <!-- rotate the cylinder so its axis (child z) points along +y (left) -->
+      <origin xyz="0 ${y} 0" rpy="${-pi/2} 0 0"/>
+      <axis xyz="0 0 1"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:wheel side="left" y="${wheel_separation/2}"/>
+  <xacro:wheel side="right" y="${-wheel_separation/2}"/>
+
+  <!-- ===== Ball caster (rear) ===== -->
+  <link name="caster_link">
+    <visual>
+      <geometry><sphere radius="${caster_radius}"/></geometry>
+      <material name="body_grey"/>
+    </visual>
+    <collision>
+      <geometry><sphere radius="${caster_radius}"/></geometry>
+    </collision>
+    <xacro:sphere_inertial m="${caster_mass}" r="${caster_radius}"/>
+  </link>
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="caster_link"/>
+    <origin xyz="${caster_x} 0 ${caster_radius - wheel_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===== LiDAR (LDS02RR) ===== -->
+  <!-- The 185 deg mounting yaw is applied by the driver (lidar_angle_offset_deg),
+       so laser_link itself is aligned with base_link. -->
+  <link name="laser_link">
+    <visual>
+      <geometry><cylinder radius="0.035" length="0.026"/></geometry>
+      <material name="lidar_dark"/>
+    </visual>
+  </link>
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser_link"/>
+    <origin xyz="${laser_x} 0 ${laser_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===== IMU (MPU6050) ===== -->
+  <link name="imu_link">
+    <visual>
+      <geometry><box size="0.048 0.024 0.003"/></geometry>
+      <material name="imu_blue"/>
+    </visual>
+  </link>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="${imu_x} 0 ${imu_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===== Camera (IMX219) ===== -->
+  <!-- camera_link: x forward (ROS body convention); camera_optical_link: z forward,
+       x right, y down (REP 103 optical frame), used as frame_id of the images. -->
+  <link name="camera_link">
+    <visual>
+      <geometry><box size="0.010 0.025 0.025"/></geometry>
+      <material name="lidar_dark"/>
+    </visual>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="${camera_x} 0 ${camera_z}" rpy="0 0 0"/>
+  </joint>
+  <link name="camera_optical_link"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_link"/>
+    <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+  <xacro:if value="$(arg sim)">
+    <xacro:include filename="$(find miniros_description)/urdf/miniros.gazebo.xacro"/>
+  </xacro:if>
+
+</robot>

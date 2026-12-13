@@ -1,0 +1,125 @@
+<?xml version="1.0"?>
+<!--
+  Gazebo Harmonic (gz-sim 8) plugins and sensors for the miniROS simulation.
+  Included by miniros.urdf.xacro only when sim:=true; the real robot never sees this file.
+
+  Topic contract (same names, frames and rates as the real robot, spec section 4.2):
+    /cmd_vel (in)  /sim/odom  /scan  /imu/data_raw  /camera/image_raw  joint_state
+  TF: the diff-drive TF goes to /sim/tf_unused and is NOT bridged; odom -> base_link
+  comes from the EKF only, everything under base_link from robot_state_publisher.
+
+  gz merges links joined by fixed joints into base_link, so every sensor sets
+  <gz_frame_id> to keep the frame_id of its messages equal to the real robot's.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===== Drive: speed limits equal the ESP32 clamp (0.20 m/s, 1.0 rad/s) ===== -->
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+      <wheel_separation>${wheel_separation}</wheel_separation>
+      <wheel_radius>${wheel_radius}</wheel_radius>
+      <max_linear_velocity>0.20</max_linear_velocity>
+      <min_linear_velocity>-0.20</min_linear_velocity>
+      <max_angular_velocity>1.0</max_angular_velocity>
+      <min_angular_velocity>-1.0</min_angular_velocity>
+      <topic>/cmd_vel</topic>
+      <odom_topic>/sim/odom</odom_topic>
+      <tf_topic>/sim/tf_unused</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_link</child_frame_id>
+      <odom_publish_frequency>50</odom_publish_frequency>
+    </plugin>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <joint_name>left_wheel_joint</joint_name>
+      <joint_name>right_wheel_joint</joint_name>
+      <update_rate>50</update_rate>  <!-- like the real robot; default = every physics step -->
+    </plugin>
+  </gazebo>
+
+  <!-- ===== Contact: rubber tyres grip, the ball caster slides ===== -->
+  <gazebo reference="left_wheel_link">
+    <mu1>1.0</mu1>
+    <mu2>1.0</mu2>
+  </gazebo>
+  <gazebo reference="right_wheel_link">
+    <mu1>1.0</mu1>
+    <mu2>1.0</mu2>
+  </gazebo>
+  <gazebo reference="caster_link">
+    <mu1>0.0</mu1>
+    <mu2>0.0</mu2>
+  </gazebo>
+
+  <!-- ===== LiDAR (LDS02RR): 360 samples, 1 deg, counter-clockwise from the front, ~5 Hz ===== -->
+  <gazebo reference="laser_link">
+    <sensor name="lidar" type="gpu_lidar">
+      <gz_frame_id>laser_link</gz_frame_id>
+      <topic>/scan</topic>
+      <update_rate>5</update_rate>
+      <always_on>1</always_on>
+      <visualize>false</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>0</min_angle>
+            <max_angle>${2*pi*359/360}</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.15</min>
+          <max>6.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- ===== IMU (MPU6050), 100 Hz; the EKF only uses the yaw rate ===== -->
+  <gazebo reference="imu_link">
+    <sensor name="imu" type="imu">
+      <gz_frame_id>imu_link</gz_frame_id>
+      <topic>/imu/data_raw</topic>
+      <update_rate>100</update_rate>
+      <always_on>1</always_on>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></z>
+        </angular_velocity>
+      </imu>
+    </sensor>
+  </gazebo>
+
+  <!-- ===== Camera (IMX219, ~62 deg horizontal FOV), 640x480 at 15 fps ===== -->
+  <gazebo reference="camera_link">
+    <sensor name="camera" type="camera">
+      <gz_frame_id>camera_optical_link</gz_frame_id>
+      <topic>/camera/image_raw</topic>
+      <update_rate>15</update_rate>
+      <always_on>1</always_on>
+      <camera>
+        <horizontal_fov>1.085</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.05</near>
+          <far>10.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+
+</robot>
