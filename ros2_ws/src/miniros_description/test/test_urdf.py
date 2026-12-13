@@ -82,6 +82,8 @@ def test_joint_state_publisher():
     assert joints == {'left_wheel_joint', 'right_wheel_joint'}
     # real robot publishes /joint_states at 50 Hz; default would be every physics step (~1 kHz)
     assert plugins[0].findtext('update_rate').strip() == '50'
+    # same gz topic in every world, so one bridge.yaml fits all worlds
+    assert plugins[0].findtext('topic').strip() == '/joint_states'
 
 
 def test_lidar_matches_real():

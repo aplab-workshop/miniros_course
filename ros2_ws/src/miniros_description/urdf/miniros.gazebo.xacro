@@ -35,6 +35,7 @@
       <joint_name>left_wheel_joint</joint_name>
       <joint_name>right_wheel_joint</joint_name>
       <update_rate>50</update_rate>  <!-- like the real robot; default = every physics step -->
+      <topic>/joint_states</topic>  <!-- default /world/<name>/model/miniros/joint_state differs per world -->
     </plugin>
   </gazebo>
 

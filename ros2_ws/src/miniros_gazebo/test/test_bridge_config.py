@@ -27,7 +27,7 @@ def test_expected_entries():
         ('/camera/camera_info', 'sensor_msgs/msg/CameraInfo', 'GZ_TO_ROS'),
     }
     js = next(e for e in _entries() if e['ros_topic_name'] == '/joint_states')
-    assert js['gz_topic_name'] == '/world/aplab_field/model/miniros/joint_state'
+    assert js['gz_topic_name'] == '/joint_states'   # set in miniros.gazebo.xacro, world-independent
 
 
 def test_no_tf_bridged():

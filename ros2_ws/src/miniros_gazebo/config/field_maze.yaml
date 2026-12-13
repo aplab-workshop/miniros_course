@@ -1,0 +1,31 @@
+# Maze (obstacle avoidance practice): 2.4 x 2.4 m, 4 x 4 cells of 0.6 m, walls 20 cm high.
+# Start = blue square (bottom-left cell), goal = green square (top-right cell).
+# World frame: origin = bottom-left corner, +x right, +y up. Metres.
+# Regenerate: ros2 run miniros_gazebo make_field_world config/field_maze.yaml worlds/maze.sdf
+#
+#   y=2.4 +---+---+---+---+
+#         |           G   |   row 3
+#         +   +---+   +   +
+#         |   |       |   |   row 2
+#         +   +   +---+   +
+#         |       |       |   row 1
+#         +---+   |   +---+
+#         | S     |       |   row 0
+#   y=0   +---+---+---+---+
+name: maze
+field: {size_x: 2.4, size_y: 2.4}
+heights: {border_wall: 0.20, block: 0.20}
+colors: {wall: [1.00, 0.92, 0.70], block: [1.00, 0.92, 0.70], floor: [0.22, 0.22, 0.25]}
+border: {inset: 0.0, thickness: 0.03, corner_radius: 0.0, corner_segments: 0}
+blocks:                                   # 3 cm walls centred on the 0.6 m grid lines
+  maze_h06_left: [0.000, 0.615, 0.585, 0.615]
+  maze_h06_right: [1.785, 2.400, 0.585, 0.615]
+  maze_h12_mid: [1.185, 1.815, 1.185, 1.215]
+  maze_h18_mid: [0.585, 1.215, 1.785, 1.815]
+  maze_v12_low: [1.185, 1.215, 0.000, 1.215]
+  maze_v06_mid: [0.585, 0.615, 1.185, 1.815]
+  maze_v18_mid: [1.785, 1.815, 1.185, 1.815]
+markers:
+  start: {rect: [0.10, 0.50, 0.10, 0.50], rgb: [0.20, 0.50, 0.95]}
+  goal: {rect: [1.90, 2.30, 1.90, 2.30], rgb: [0.15, 0.75, 0.25]}
+spawn: {x: 0.30, y: 0.30, yaw: 0.0}       # on the start square, facing +x

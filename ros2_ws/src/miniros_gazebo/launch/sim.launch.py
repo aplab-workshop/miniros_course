@@ -3,6 +3,7 @@
     ros2 launch miniros_gazebo sim.launch.py                 # Gazebo GUI + RViz2
     ros2 launch miniros_gazebo sim.launch.py gui:=false      # headless (weak laptops / tests)
     ros2 launch miniros_gazebo sim.launch.py rviz:=false
+    ros2 launch miniros_gazebo sim.launch.py world:=practice_arena   # or maze, aplab_field
 
 Drive it like the real robot: publish to /cmd_vel_teleop (cmd_vel_mux forwards to
 /cmd_vel, 0.20 m/s and 1.0 rad/s limits are enforced inside Gazebo's diff drive).
@@ -10,6 +11,7 @@ Drive it like the real robot: publish to /cmd_vel_teleop (cmd_vel_mux forwards t
 TF: odom -> base_link from the EKF only, base_link -> sensors from
 robot_state_publisher. Gazebo's own TF is never bridged.
 """
+import glob
 import os
 
 import yaml
@@ -23,15 +25,16 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 PKG = 'miniros_gazebo'
-FIELD_YAML = {'aplab_field': 'field_aplab.yaml'}
 
 
 def _spawn_pose(share, world):
-    name = FIELD_YAML.get(world)
-    if name is None:
-        return {'x': 0.0, 'y': 0.0, 'yaw': 0.0}
-    with open(os.path.join(share, 'config', name)) as fh:
-        return yaml.safe_load(fh)['spawn']
+    """spawn from the config/field_*.yaml whose name is this world (origin if none)."""
+    for path in sorted(glob.glob(os.path.join(share, 'config', 'field_*.yaml'))):
+        with open(path) as fh:
+            field = yaml.safe_load(fh)
+        if field.get('name') == world:
+            return field['spawn']
+    return {'x': 0.0, 'y': 0.0, 'yaw': 0.0}
 
 
 def _setup(context):
@@ -93,7 +96,7 @@ def generate_launch_description():
                               description='Gazebo window (false = server only)'),
         DeclareLaunchArgument('rviz', default_value='true', description='Open RViz2'),
         DeclareLaunchArgument('world', default_value='aplab_field',
-                              description='World name in miniros_gazebo/worlds'),
+                              description='aplab_field, practice_arena or maze'),
         # Lets Gazebo find media/ (field texture) next to the world file.
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(share, 'worlds')),
         OpaqueFunction(function=_setup),
