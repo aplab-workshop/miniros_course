@@ -3,7 +3,7 @@ project(miniros_description)
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY urdf launch
+install(DIRECTORY urdf launch meshes
   DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)

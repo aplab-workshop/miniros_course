@@ -99,5 +99,8 @@ def generate_launch_description():
                               description='aplab_field, practice_arena or maze'),
         # Lets Gazebo find media/ (field texture) next to the world file.
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(share, 'worlds')),
+        # package://miniros_description/meshes/... (CAD robot meshes) resolve under share/.
+        AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.dirname(
+            get_package_share_directory('miniros_description'))),
         OpaqueFunction(function=_setup),
     ])

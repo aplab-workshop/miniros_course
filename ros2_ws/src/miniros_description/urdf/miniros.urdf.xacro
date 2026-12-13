@@ -4,6 +4,9 @@
 
   Dimensions are taken from the CAD model  3d URDF/miniROSv2.2.glb
   (CAD axes: +Z forward, +Y up, +X left). They are NOT measured on the real robot.
+  Visual meshes (meshes/*.stl, mm, one file per colour) and the LiDAR / camera / IMU
+  positions come from the CAD assembly in draft/Model_miniROS (user, 2026-12-13).
+  Collisions stay simple shapes (box body, sphere wheels and caster).
 
   Frames (REP 103 / REP 105): x forward, y left, z up
     base_link       midpoint between the two wheel axles (rotation centre)
@@ -40,14 +43,14 @@
   <xacro:property name="body_z" value="0.0185"/>
 
   <!-- sensors, relative to base_link -->
+  <!-- sensors, relative to base_link, from CAD (y offsets < 0.5 mm and the camera's
+       0.34 deg tilt are ignored) -->
   <xacro:property name="laser_x" value="-0.050"/>
-  <xacro:property name="laser_z" value="0.077"/>
+  <xacro:property name="laser_z" value="0.0774"/>
   <xacro:property name="imu_x" value="-0.050"/>
-  <xacro:property name="imu_z" value="-0.0145"/>
-
-  <!-- camera (IMX219), relative to base_link: UNVERIFIED, not measured from the GLB -->
-  <xacro:property name="camera_x" value="0.045"/>
-  <xacro:property name="camera_z" value="0.050"/>
+  <xacro:property name="imu_z" value="-0.016"/>
+  <xacro:property name="camera_x" value="0.048"/>
+  <xacro:property name="camera_z" value="0.0254"/>
 
   <!-- masses (kg): UNVERIFIED, only used by the simulation -->
   <xacro:property name="body_mass" value="1.0"/>
@@ -79,18 +82,33 @@
     </inertial>
   </xacro:macro>
 
-  <material name="body_grey"><color rgba="0.75 0.75 0.78 1.0"/></material>
-  <material name="tyre_black"><color rgba="0.1 0.1 0.1 1.0"/></material>
-  <material name="lidar_dark"><color rgba="0.2 0.2 0.25 1.0"/></material>
-  <material name="imu_blue"><color rgba="0.1 0.3 0.8 1.0"/></material>
+  <!-- ===== CAD visuals: STL in mm; CAD (X,Y,Z) -> base_link (Z-50, X+0.5, Y-24) mm ===== -->
+  <xacro:property name="mm" value="0.001 0.001 0.001"/>
+  <xacro:macro name="cad_part" params="file rgba">
+    <visual name="${file}">
+      <origin xyz="-0.050 0.0005 -0.024" rpy="${pi/2} 0 ${pi/2}"/>
+      <geometry><mesh filename="package://miniros_description/meshes/${file}.stl" scale="${mm}"/></geometry>
+      <material name="cad_${file}"><color rgba="${rgba}"/></material>
+    </visual>
+  </xacro:macro>
+  <xacro:macro name="cad_wheel_part" params="file rgba roll pitch">
+    <visual name="${file}">
+      <origin xyz="0 0 0" rpy="${roll} ${pitch} 0"/>
+      <geometry><mesh filename="package://miniros_description/meshes/${file}.stl" scale="${mm}"/></geometry>
+      <material name="cad_${file}"><color rgba="${rgba}"/></material>
+    </visual>
+  </xacro:macro>
 
   <!-- ===== Base ===== -->
   <link name="base_link">
-    <visual>
-      <origin xyz="${body_x} 0 ${body_z}" rpy="0 0 0"/>
-      <geometry><box size="${body_length} ${body_width} ${body_height}"/></geometry>
-      <material name="body_grey"/>
-    </visual>
+    <xacro:cad_part file="body_graphite" rgba="0.105 0.115 0.12 1"/>
+    <xacro:cad_part file="body_sensor_gray" rgba="0.24 0.25 0.26 1"/>
+    <xacro:cad_part file="body_orange" rgba="1.0 0.36 0.035 1"/>
+    <xacro:cad_part file="body_cyan" rgba="0.015 0.56 0.72 1"/>
+    <xacro:cad_part file="body_pcb_green" rgba="0.24 0.48 0.36 1"/>
+    <xacro:cad_part file="body_metal" rgba="0.7 0.73 0.75 1"/>
+    <xacro:cad_part file="body_ivory" rgba="0.91 0.91 0.84 1"/>
+    <xacro:cad_part file="body_capacitor_blue" rgba="0.04 0.34 0.74 1"/>
     <collision>
       <origin xyz="${body_x} 0 ${body_z}" rpy="0 0 0"/>
       <geometry><box size="${body_length} ${body_width} ${body_height}"/></geometry>
@@ -108,37 +126,38 @@
   </joint>
 
   <!-- ===== Wheels: positive angle = robot moves forward ===== -->
-  <xacro:macro name="wheel" params="side y">
+  <!-- wheel link frame = base_link orientation; the joint turns about +y (left),
+       so a positive angle rolls the robot forward. roll/pitch only orient the CAD
+       mesh (right hub faces outward, tread phase kept). -->
+  <xacro:macro name="wheel" params="side y roll pitch">
     <link name="${side}_wheel_link">
-      <visual>
-        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
-        <material name="tyre_black"/>
-      </visual>
+      <xacro:cad_wheel_part file="wheel_rubber" rgba="0.31 0.32 0.33 1" roll="${roll}" pitch="${pitch}"/>
+      <xacro:cad_wheel_part file="wheel_hub_blue" rgba="0.035 0.13 0.85 1" roll="${roll}" pitch="${pitch}"/>
       <!-- sphere, not cylinder: gz puts cylinder-floor contacts at the tyre edges,
            which shrinks the effective track and makes the sim robot over-rotate -->
       <collision>
         <geometry><sphere radius="${wheel_radius}"/></geometry>
       </collision>
-      <xacro:cylinder_inertial m="${wheel_mass}" r="${wheel_radius}" h="${wheel_width}"/>
+      <inertial>   <!-- solid cylinder about the y axis -->
+        <mass value="${wheel_mass}"/>
+        <inertia ixx="${wheel_mass*(3*wheel_radius**2+wheel_width**2)/12}" ixy="0" ixz="0"
+                 iyy="${wheel_mass*wheel_radius**2/2}" iyz="0"
+                 izz="${wheel_mass*(3*wheel_radius**2+wheel_width**2)/12}"/>
+      </inertial>
     </link>
     <joint name="${side}_wheel_joint" type="continuous">
       <parent link="base_link"/>
       <child link="${side}_wheel_link"/>
-      <!-- rotate the cylinder so its axis (child z) points along +y (left) -->
-      <origin xyz="0 ${y} 0" rpy="${-pi/2} 0 0"/>
-      <axis xyz="0 0 1"/>
+      <origin xyz="0 ${y} 0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
     </joint>
   </xacro:macro>
 
-  <xacro:wheel side="left" y="${wheel_separation/2}"/>
-  <xacro:wheel side="right" y="${-wheel_separation/2}"/>
+  <xacro:wheel side="left" y="${wheel_separation/2}" roll="0" pitch="${-pi + 0.0000027773}"/>
+  <xacro:wheel side="right" y="${-wheel_separation/2}" roll="${pi}" pitch="${-pi + 0.1432987991}"/>
 
   <!-- ===== Ball caster (rear) ===== -->
-  <link name="caster_link">
-    <visual>
-      <geometry><sphere radius="${caster_radius}"/></geometry>
-      <material name="body_grey"/>
-    </visual>
+  <link name="caster_link">   <!-- the ball is drawn by the CAD body mesh -->
     <collision>
       <geometry><sphere radius="${caster_radius}"/></geometry>
     </collision>
@@ -153,12 +172,7 @@
   <!-- ===== LiDAR (LDS02RR) ===== -->
   <!-- The 185 deg mounting yaw is applied by the driver (lidar_angle_offset_deg),
        so laser_link itself is aligned with base_link. -->
-  <link name="laser_link">
-    <visual>
-      <geometry><cylinder radius="0.035" length="0.026"/></geometry>
-      <material name="lidar_dark"/>
-    </visual>
-  </link>
+  <link name="laser_link"/>   <!-- drawn by the CAD body mesh (orange) -->
   <joint name="laser_joint" type="fixed">
     <parent link="base_link"/>
     <child link="laser_link"/>
@@ -166,12 +180,7 @@
   </joint>
 
   <!-- ===== IMU (MPU6050) ===== -->
-  <link name="imu_link">
-    <visual>
-      <geometry><box size="0.048 0.024 0.003"/></geometry>
-      <material name="imu_blue"/>
-    </visual>
-  </link>
+  <link name="imu_link"/>   <!-- MPU6050 board 48 x 24 x 3 mm, drawn by the CAD body mesh -->
   <joint name="imu_joint" type="fixed">
     <parent link="base_link"/>
     <child link="imu_link"/>
@@ -181,12 +190,7 @@
   <!-- ===== Camera (IMX219) ===== -->
   <!-- camera_link: x forward (ROS body convention); camera_optical_link: z forward,
        x right, y down (REP 103 optical frame), used as frame_id of the images. -->
-  <link name="camera_link">
-    <visual>
-      <geometry><box size="0.010 0.025 0.025"/></geometry>
-      <material name="lidar_dark"/>
-    </visual>
-  </link>
+  <link name="camera_link"/>   <!-- drawn by the CAD body mesh -->
   <joint name="camera_joint" type="fixed">
     <parent link="base_link"/>
     <child link="camera_link"/>

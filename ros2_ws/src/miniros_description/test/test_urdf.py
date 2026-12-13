@@ -136,4 +136,62 @@ def test_wheel_collision_is_sphere():
         sphere = link.find('collision/geometry/sphere')
         assert sphere is not None, side
         assert float(sphere.get('radius')) == 0.0425
-        assert link.find('visual/geometry/cylinder') is not None
+        assert link.find('visual/geometry/mesh') is not None   # CAD tyre mesh
+
+
+# ---- CAD meshes and sensor poses (draft/Model_miniROS, measured by the user 2026-12-13) ----
+MESH_DIR = os.path.join(os.path.dirname(__file__), '..', 'meshes')
+
+
+def _link(root, name):
+    return next(l for l in root.findall('link') if l.get('name') == name)
+
+
+def _mesh_files(link):
+    return [v.find('geometry/mesh').get('filename') for v in link.findall('visual')
+            if v.find('geometry/mesh') is not None]
+
+
+@pytest.mark.parametrize('sim', [False, True])
+def test_body_uses_cad_meshes(sim):
+    meshes = _mesh_files(_link(robot(sim), 'base_link'))
+    assert len(meshes) == 8
+    for uri in meshes:
+        assert uri.startswith('package://miniros_description/meshes/'), uri
+        assert os.path.isfile(os.path.join(MESH_DIR, os.path.basename(uri))), uri
+
+
+def test_wheels_use_cad_meshes():
+    root = robot(sim=False)
+    for side in ('left', 'right'):
+        meshes = _mesh_files(_link(root, f'{side}_wheel_link'))
+        assert sorted(os.path.basename(m) for m in meshes) == ['wheel_hub_blue.stl', 'wheel_rubber.stl']
+
+
+def _joint_xyz(root, name):
+    j = next(j for j in root.findall('joint') if j.get('name') == name)
+    return [float(v) for v in j.find('origin').get('xyz').split()]
+
+
+@pytest.mark.parametrize('joint, xyz', [
+    ('laser_joint', (-0.050, 0.0, 0.0774)),
+    ('camera_joint', (0.048, 0.0, 0.0254)),
+    ('imu_joint', (-0.050, 0.0, -0.016)),
+])
+def test_sensor_poses_from_cad(joint, xyz):
+    assert _joint_xyz(robot(sim=False), joint) == pytest.approx(xyz, abs=1e-4)
+
+
+def test_no_placeholder_visuals_inside_the_mesh():
+    # LiDAR, camera, IMU board and ball caster are already part of the CAD body mesh
+    root = robot(sim=False)
+    for name in ('laser_link', 'camera_link', 'imu_link', 'caster_link'):
+        assert _link(root, name).find('visual') is None, name
+
+
+def test_wheel_axis_matches_cad():
+    root = robot(sim=False)
+    for side in ('left', 'right'):
+        j = next(j for j in root.findall('joint') if j.get('name') == f'{side}_wheel_joint')
+        assert j.find('axis').get('xyz').split() == ['0', '1', '0']
+        assert j.find('origin').get('rpy', '0 0 0').split() == ['0', '0', '0']
