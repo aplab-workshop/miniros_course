@@ -32,6 +32,7 @@ ok "Ubuntu $VERSION_ID + ROS 2 Jazzy"
 PKGS=(ros-jazzy-ros-gz ros-jazzy-robot-localization ros-jazzy-xacro
       ros-jazzy-robot-state-publisher ros-jazzy-rviz2 ros-jazzy-teleop-twist-keyboard
       ros-jazzy-compressed-image-transport ros-jazzy-tf2-ros
+      ros-jazzy-slam-toolbox ros-jazzy-navigation2 ros-jazzy-nav2-bringup
       python3-colcon-common-extensions python3-serial python3-yaml python3-pytest)
 MISSING=()
 for p in "${PKGS[@]}"; do
@@ -47,8 +48,13 @@ ok "apt packages"
 
 # ---- 3. Fast DDS profile for WSL2 -------------------------------------------
 mkdir -p "$HOME/.ros"
-if [ -f "$HOME/.ros/fastdds_wsl.xml" ]; then
+if [ -f "$HOME/.ros/fastdds_wsl.xml" ] && grep -q receiveBufferSize "$HOME/.ros/fastdds_wsl.xml"; then
   ok "~/.ros/fastdds_wsl.xml already there (kept)"
+elif [ -f "$HOME/.ros/fastdds_wsl.xml" ]; then
+  # older version without the larger receive buffer: Nav2 nodes could not find each other
+  cp "$HOME/.ros/fastdds_wsl.xml" "$HOME/.ros/fastdds_wsl.xml.bak"
+  cp "$KIT/config/fastdds_wsl.xml" "$HOME/.ros/fastdds_wsl.xml"
+  ok "updated ~/.ros/fastdds_wsl.xml (old one: fastdds_wsl.xml.bak); close all terminals to use it"
 else
   cp "$KIT/config/fastdds_wsl.xml" "$HOME/.ros/fastdds_wsl.xml"
   ok "created ~/.ros/fastdds_wsl.xml"

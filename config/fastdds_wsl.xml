@@ -8,6 +8,9 @@
       <transport_id>udp_small</transport_id>
       <type>UDPv4</type>
       <maxMessageSize>1400</maxMessageSize>
+      <!-- Node discovery arrives in bursts. With the default 208 KB buffer, Nav2 + sim dropped
+           10-20k packets per node start and nodes could not find each other (2026-12-15). -->
+      <receiveBufferSize>4194304</receiveBufferSize>
     </transport_descriptor>
     <transport_descriptor>
       <transport_id>shm</transport_id>

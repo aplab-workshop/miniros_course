@@ -1,23 +1,25 @@
 # APLab competition field, world frame: origin = bottom-left corner of the carpet
-# (as drawn in assets/aplab_spac.pdf), +x right (0..3.2), +y up (0..2.8), z up. Metres.
-# Values measured from the PDF drawing (~226 px/m at 72 dpi, +-2 cm).
-# TODO: replace with DXF values when the CAD file is available.
+# (as drawn in assets/aplab_spac.pdf), +x right (0..3.4), +y up (0..3.0), z up. Metres.
+# Layout from the PDF drawing, ENLARGED 2026-12-15 (user decision): the original 0.39-0.42 m
+# corridors were too tight for Nav2 (the robot needs ~0.39 m to turn in place), so the field grew
+# from 3.2 x 2.8 m to 3.4 x 3.0 m and the green blocks shrank: every corridor is now 0.56 m.
+# The carpet texture is the PDF image warped piecewise to this layout.
 # Regenerate the world after editing:
 #   ros2 run miniros_gazebo make_field_world config/field_aplab.yaml worlds/aplab_field.sdf
 name: aplab_field
 texture: media/aplab_field.png       # carpet image (worlds/media/); omit for a plain floor
-field: {size_x: 3.2, size_y: 2.8}
+field: {size_x: 3.4, size_y: 3.0}
 heights: {border_wall: 0.20, block: 0.20}   # user confirmed 2026-12-12: yellow line = 20 cm wall; 0 = not built
 border:                                      # outer yellow line, rounded corners
-  inset: 0.07                                # carpet edge -> outer side of the yellow line
+  inset: 0.05                                # carpet edge -> outer side of the yellow line
   thickness: 0.03
   corner_radius: 0.25
   corner_segments: 6                         # each rounded corner approximated by 6 straight boxes
 blocks:                                      # [x_min, x_max, y_min, y_max], yellow outline included
-  top_left:     [0.50, 1.69, 1.73, 2.31]
-  top_right:    [2.11, 2.69, 1.73, 2.31]
-  bottom_right: [2.11, 2.69, 0.52, 1.31]
-  u_left:       [0.50, 0.75, 0.52, 1.31]     # the U-shaped block = 3 boxes
-  u_right:      [1.45, 1.69, 0.52, 1.31]
-  u_bottom:     [0.75, 1.45, 0.52, 0.89]
-spawn: {x: 1.10, y: 1.15, yaw: 1.5708}       # parking bay P, facing out of the U (+y)
+  top_left:     [0.64, 1.69, 1.88, 2.36]
+  top_right:    [2.25, 2.76, 1.88, 2.36]
+  bottom_right: [2.25, 2.76, 0.64, 1.32]
+  u_left:       [0.64, 0.84, 0.64, 1.32]     # the U-shaped block = 3 boxes
+  u_right:      [1.49, 1.69, 0.64, 1.32]
+  u_bottom:     [0.84, 1.49, 0.64, 0.94]     # parking bay P inside the U: 0.65 x 0.38 m
+spawn: {x: 1.165, y: 1.15, yaw: 1.5708}      # parking bay P, facing out of the U (+y)

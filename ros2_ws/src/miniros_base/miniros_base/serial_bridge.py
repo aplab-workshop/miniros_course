@@ -52,6 +52,7 @@ from miniros_base import protocol
 from miniros_base.imu_bias import GyroBias
 from miniros_base.lidar import NUM_READINGS, ScanAssembler
 from miniros_base.odometry import DiffDriveOdometry
+from miniros_base.startup_reset import StartupReset
 
 
 def stamp_now(offset_s: float = 0.0) -> Time:
@@ -131,6 +132,9 @@ class SerialBridge(Node):
         self.last_cmd = (0.0, 0.0)
         self.last_cmd_time = 0.0
         self.last_rx_time = 0.0
+        # reset a silent ESP32 at start-up only (never after the first frame: E-stop latch)
+        self.startup_reset = StartupReset() if bool(
+            self.declare_parameter('startup_reset', True).value) else None
         self.last_estop = None
 
         # No default QoS event handlers: rclpy re-adds them to the wait set on every
@@ -165,6 +169,7 @@ class SerialBridge(Node):
         self.ser_lock = threading.Lock()
         self.create_timer(1.0 / self.cmd_rate, self.send_cmd)
         self.create_timer(5.0, self.report_link)
+        self.create_timer(1.0, self.check_startup_reset)
         self.create_timer(1.0, self.send_lidar_state)   # ESP32 stops the LiDAR after 3 s without it
         self.open_serial()
         self.running = True
@@ -183,6 +188,8 @@ class SerialBridge(Node):
                 self.ser = serial.Serial(self.port, self.baud, timeout=0.05,
                                          write_timeout=0.1, exclusive=True)
                 self.get_logger().info(f'Opened {self.port} @ {self.baud}')
+                if self.startup_reset is not None:
+                    self.startup_reset.on_open(time.monotonic())
             except serial.SerialException as e:
                 self.ser = None
                 self.get_logger().warn(f'Cannot open {self.port}: {e}',
@@ -279,6 +286,8 @@ class SerialBridge(Node):
                 continue
             for body in self.parser.feed(data):
                 self.last_rx_time = time.monotonic()
+                if self.startup_reset is not None and self.startup_reset.armed:
+                    self.startup_reset.on_frame()
                 try:
                     self.handle_frame(body)
                 except Exception as e:     # never let one bad frame kill the thread
@@ -408,6 +417,28 @@ class SerialBridge(Node):
         msg.range_max = self.scans.range_max
         msg.ranges = scan.ranges
         self.scan_pub.publish(msg)
+
+    def check_startup_reset(self):
+        if self.startup_reset is None or not self.startup_reset.should_reset(time.monotonic()):
+            return
+        self.get_logger().warn(
+            f'No frame from the ESP32 since start-up (bad frames {self.parser.bad}): '
+            f'resetting it through the USB-UART and re-opening the port '
+            f'(try {self.startup_reset.tries}/{self.startup_reset.max_tries})')
+        with self.ser_lock:
+            if self.ser is None:
+                return
+            try:
+                # like esptool's hard reset: GPIO0 high (DTR off), EN low (RTS on), release
+                self.ser.dtr = False
+                self.ser.rts = True
+                time.sleep(0.1)
+                self.ser.rts = False
+            except (serial.SerialException, OSError) as e:
+                self.get_logger().error(f'ESP32 reset failed: {e}')
+        # re-open: sets 460800 again in case another program (e.g. ModemManager probing a
+        # new tty at boot) changed the port settings; send_cmd() opens it on its next tick
+        self.close_serial()
 
     def report_link(self):
         age = time.monotonic() - self.last_rx_time

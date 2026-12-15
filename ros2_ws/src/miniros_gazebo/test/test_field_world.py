@@ -39,7 +39,7 @@ def test_boxes_from_blocks(field):
     assert len(bs) == 6
     ub = next(b for b in bs if b[0] == 'u_bottom')
     assert ub[0] == 'u_bottom'
-    assert ub[1:] == pytest.approx((1.10, 0.705, 0.70, 0.37, 0.20, 0.0))
+    assert ub[1:] == pytest.approx((1.165, 0.79, 0.65, 0.30, 0.20, 0.0))
 
 
 def test_zero_block_height_gives_no_blocks(field):
@@ -55,11 +55,11 @@ def test_border_walls(field):
     n = field['border']['corner_segments']
     assert len(walls) == 4 + 4 * n
     bottom = next(b for b in walls if b[0] == 'wall_bottom')
-    assert bottom[2] == pytest.approx(0.085)
-    assert bottom[3] == pytest.approx(2.56)
+    assert bottom[2] == pytest.approx(0.065)
+    assert bottom[3] == pytest.approx(2.80)
     assert bottom[5] == pytest.approx(0.20)
-    inset, t, r = 0.07, 0.03, 0.25
-    sx, sy = 3.2, 2.8
+    inset, t, r = 0.05, 0.03, 0.25
+    sx, sy = 3.4, 3.0
     for b in walls:
         x0, x1, y0, y1 = footprint(b)
         assert x0 >= inset - 0.005 and x1 <= sx - inset + 0.005, b
@@ -67,6 +67,19 @@ def test_border_walls(field):
         m = inset + t + r      # inner driving rect must be clear of every wall piece
         clear = x1 <= m + EPS or x0 >= sx - m - EPS or y1 <= m + EPS or y0 >= sy - m - EPS
         assert clear, b
+
+
+def test_aplab_corridors_wide_enough(field):
+    # the robot needs ~0.39 m to turn in place (tail 0.16 m behind base_link): every corridor
+    # between the border's inner side and the blocks, and between blocks, is at least 0.55 m
+    b = field['blocks']
+    inner = field['border']['inset'] + field['border']['thickness']
+    sx, sy = field['field']['size_x'], field['field']['size_y']
+    xs = [b['top_left'][0] - inner, b['top_right'][0] - b['top_left'][1], sx - inner - b['top_right'][1],
+          b['u_left'][0] - inner, b['bottom_right'][0] - b['u_right'][1], sx - inner - b['bottom_right'][1]]
+    ys = [b['u_left'][2] - inner, b['top_left'][2] - b['u_left'][3], sy - inner - b['top_left'][3],
+          b['bottom_right'][2] - inner, b['top_right'][2] - b['bottom_right'][3], sy - inner - b['top_right'][3]]
+    assert min(xs + ys) >= 0.55 - EPS, (xs, ys)
 
 
 def test_zero_wall_height_gives_no_walls(field):
@@ -97,10 +110,10 @@ def test_world_sdf_parses(field):
     assert plugins['gz::sim::systems::Sensors'].findtext('render_engine') == 'ogre2'
     ground = [m for m in w.findall('model')
               if m.find('.//visual/geometry/plane/size') is not None
-              and m.find('.//visual/geometry/plane/size').text.split() == ['3.2', '2.8']]
+              and m.find('.//visual/geometry/plane/size').text.split() == ['3.4', '3']]
     assert len(ground) == 1
     g = ground[0]
-    assert [float(v) for v in g.findtext('pose').split()[:2]] == pytest.approx([1.6, 1.4])
+    assert [float(v) for v in g.findtext('pose').split()[:2]] == pytest.approx([1.7, 1.5])
     assert g.find('.//albedo_map').text == TEX
     names = {m.get('name') for m in w.findall('model')}
     assert {'u_bottom', 'wall_bottom'} <= names
