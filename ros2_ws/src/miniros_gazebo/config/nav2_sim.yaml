@@ -54,7 +54,7 @@ bt_navigator:
     robot_base_frame: base_link
     odom_topic: /odometry/filtered     # MINIROS: EKF output
     bt_loop_duration: 10
-    default_server_timeout: 20
+    default_server_timeout: 500        # MINIROS: ms (default 20); one late planner reply on a busy PC aborted the goal
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators: ["navigate_to_pose", "navigate_through_poses"]
